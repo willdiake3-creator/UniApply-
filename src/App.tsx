@@ -11,8 +11,9 @@ import ScholarshipsView from './components/ScholarshipsView';
 import ProfileView from './components/ProfileView';
 import Settings from './components/Settings';
 import LandingPage from './components/LandingPage';
+import VisaTracker from './components/VisaTracker';
 import firebaseConfig from '../firebase-applet-config.json';
-import { StudentProfile, DocumentRecord, ApplicationRecord, AppNotification, DocumentType, UniversityProgram, Scholarship } from './types';
+import { StudentProfile, DocumentRecord, ApplicationRecord, AppNotification, DocumentType, UniversityProgram, Scholarship, VisaApplicationRecord } from './types';
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
@@ -22,7 +23,8 @@ const auth = getAuth(app);
 let cachedAccessToken: string | null = null;
 
 export default function App() {
-  const [showLandingPage, setShowLandingPage] = useState(true);
+  const [userEmail, setUserEmail] = useState<string | null>(localStorage.getItem('user_email'));
+  const [showLandingPage, setShowLandingPage] = useState(!localStorage.getItem('user_email'));
   const [activeTab, setActiveTab] = useState('dashboard');
   const [profile, setProfile] = useState<StudentProfile>({
     firstName: '',
@@ -41,6 +43,7 @@ export default function App() {
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [visas, setVisas] = useState<VisaApplicationRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [programs, setPrograms] = useState<UniversityProgram[]>([]);
   const [scholarships, setScholarships] = useState<Scholarship[]>([]);
@@ -49,8 +52,50 @@ export default function App() {
   const [gmailSentCount, setGmailSentCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
+  // apiFetch automatically handles the x-user-email header injection
+  const apiFetch = async (url: string, options: RequestInit = {}) => {
+    const headers = new Headers(options.headers || {});
+    if (userEmail) {
+      headers.set('x-user-email', userEmail);
+    }
+    return fetch(url, { ...options, headers });
+  };
+
+  const handleLoginSuccess = (email: string) => {
+    localStorage.setItem('user_email', email);
+    setUserEmail(email);
+    setShowLandingPage(false);
+    triggerToast(`Cabinet loaded successfully!`, 'success');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('user_email');
+    setUserEmail(null);
+    setProfile({
+      firstName: '',
+      lastName: '',
+      email: '',
+      nationality: '',
+      countryOfResidence: '',
+      phone: '',
+      highestDegree: '',
+      gpa: 0,
+      gpaScale: 4.0,
+      majorInterest: '',
+      testScores: {},
+      languages: []
+    });
+    setDocuments([]);
+    setApplications([]);
+    setVisas([]);
+    setNotifications([]);
+    setShowLandingPage(true);
+    triggerToast('Signed out of student cabinet.', 'info');
+  };
+
   // Poll for application status updates when an automation is active
   useEffect(() => {
+    if (!userEmail) return;
     const hasActiveAutomation = applications.some(a => a.status === 'Automating');
     if (!hasActiveAutomation) return;
 
@@ -59,7 +104,7 @@ export default function App() {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [applications]);
+  }, [applications, userEmail]);
 
   // Show a simple auto-dismiss toast
   const triggerToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -72,7 +117,7 @@ export default function App() {
   // Fetch initial profile, documents, and applications from backend Express API
   const fetchProfile = async () => {
     try {
-      const res = await fetch('/api/profile');
+      const res = await apiFetch('/api/profile');
       if (res.ok) {
         const data = await res.json();
         setProfile(data);
@@ -84,7 +129,7 @@ export default function App() {
 
   const fetchDocuments = async () => {
     try {
-      const res = await fetch('/api/documents');
+      const res = await apiFetch('/api/documents');
       if (res.ok) {
         const data = await res.json();
         setDocuments(data);
@@ -96,7 +141,7 @@ export default function App() {
 
   const fetchApplications = async () => {
     try {
-      const res = await fetch('/api/applications');
+      const res = await apiFetch('/api/applications');
       if (res.ok) {
         const data = await res.json();
         setApplications(data);
@@ -112,7 +157,7 @@ export default function App() {
 
   const fetchNotifications = async () => {
     try {
-      const res = await fetch('/api/notifications');
+      const res = await apiFetch('/api/notifications');
       if (res.ok) {
         const data = await res.json();
         setNotifications(data);
@@ -124,7 +169,7 @@ export default function App() {
 
   const fetchPrograms = async () => {
     try {
-      const res = await fetch('/api/programs');
+      const res = await apiFetch('/api/programs');
       if (res.ok) {
         const data = await res.json();
         setPrograms(data);
@@ -136,7 +181,7 @@ export default function App() {
 
   const fetchScholarships = async () => {
     try {
-      const res = await fetch('/api/scholarships');
+      const res = await apiFetch('/api/scholarships');
       if (res.ok) {
         const data = await res.json();
         setScholarships(data);
@@ -146,9 +191,21 @@ export default function App() {
     }
   };
 
+  const fetchVisas = async () => {
+    try {
+      const res = await apiFetch('/api/visas');
+      if (res.ok) {
+        const data = await res.json();
+        setVisas(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch visas:', err);
+    }
+  };
+
   const handleSearchExternal = async (query: string) => {
     try {
-      const res = await fetch('/api/search/external', {
+      const res = await apiFetch('/api/search/external', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query })
@@ -164,7 +221,7 @@ export default function App() {
 
   const handleImportProgram = async (program: UniversityProgram) => {
     try {
-      const res = await fetch('/api/programs/import', {
+      const res = await apiFetch('/api/programs/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(program)
@@ -180,7 +237,7 @@ export default function App() {
 
   const handleImportScholarship = async (scholarship: Scholarship) => {
     try {
-      const res = await fetch('/api/scholarships/import', {
+      const res = await apiFetch('/api/scholarships/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(scholarship)
@@ -202,7 +259,7 @@ export default function App() {
         return false;
       }
 
-      const res = await fetch('/api/calendar/sync', {
+      const res = await apiFetch('/api/calendar/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -226,15 +283,19 @@ export default function App() {
     }
   };
 
-  // Load everything on mount
+  // Load everything when userEmail is available
   useEffect(() => {
+    if (!userEmail) return;
     fetchProfile();
     fetchDocuments();
     fetchApplications();
     fetchNotifications();
     fetchPrograms();
     fetchScholarships();
+    fetchVisas();
+  }, [userEmail]);
 
+  useEffect(() => {
     // Monitor Firebase Auth state change for Gmail OAuth
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
       if (user && cachedAccessToken) {
@@ -253,7 +314,7 @@ export default function App() {
   // Update Profile on Backend
   const handleUpdateProfile = async (updated: StudentProfile) => {
     try {
-      const res = await fetch('/api/profile', {
+      const res = await apiFetch('/api/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
@@ -275,7 +336,7 @@ export default function App() {
       formData.append('file', file);
       formData.append('docType', docType);
 
-      const res = await fetch('/api/documents/upload', {
+      const res = await apiFetch('/api/documents/upload', {
         method: 'POST',
         body: formData
       });
@@ -297,7 +358,7 @@ export default function App() {
   // Delete Document
   const handleDeleteDocument = async (id: string) => {
     try {
-      const res = await fetch(`/api/documents/${id}`, {
+      const res = await apiFetch(`/api/documents/${id}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -312,7 +373,7 @@ export default function App() {
   // Draft Application
   const handleDraftApplication = async (programId: string, scholarshipId?: string) => {
     try {
-      const res = await fetch('/api/applications', {
+      const res = await apiFetch('/api/applications', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ programId, scholarshipId })
@@ -340,7 +401,7 @@ export default function App() {
         headers['gmail-token'] = cachedAccessToken;
       }
 
-      const res = await fetch(`/api/applications/${appId}/automate`, {
+      const res = await apiFetch(`/api/applications/${appId}/automate`, {
         method: 'POST',
         headers: headers
       });
@@ -354,6 +415,30 @@ export default function App() {
       }
     } catch (err) {
       console.error('Automation error:', err);
+    }
+  };
+
+  // Auto-Match Files to Draft Applications Trigger
+  const handleAutoMatchFiles = async () => {
+    try {
+      const res = await apiFetch('/api/applications/auto-match', {
+        method: 'POST'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        await fetchApplications();
+        await fetchNotifications();
+        if (data.totalMatched > 0) {
+          triggerToast(`Success! Automatically matched ${data.totalMatched} files across your drafts.`, 'success');
+        } else {
+          triggerToast('No new file matches found in your Document Vault.', 'info');
+        }
+      } else {
+        triggerToast('Failed to auto-match files.', 'error');
+      }
+    } catch (err) {
+      console.error('Auto-match error:', err);
+      triggerToast('Error during automatic file matching.', 'error');
     }
   };
 
@@ -402,7 +487,7 @@ export default function App() {
   // Notifications helper
   const handleMarkRead = async (id: string) => {
     try {
-      const res = await fetch(`/api/notifications/${id}/read`, { method: 'POST' });
+      const res = await apiFetch(`/api/notifications/${id}/read`, { method: 'POST' });
       if (res.ok) {
         fetchNotifications();
       }
@@ -413,7 +498,7 @@ export default function App() {
 
   const handleMarkAllRead = async () => {
     try {
-      const res = await fetch('/api/notifications/read-all', { method: 'POST' });
+      const res = await apiFetch('/api/notifications/read-all', { method: 'POST' });
       if (res.ok) {
         fetchNotifications();
       }
@@ -431,6 +516,8 @@ export default function App() {
           }
           setShowLandingPage(false);
         }}
+        onLoginSuccess={handleLoginSuccess}
+        userEmail={userEmail}
         profile={profile}
         documents={documents}
       />
@@ -449,6 +536,8 @@ export default function App() {
       onMarkRead={handleMarkRead}
       onMarkAllRead={handleMarkAllRead}
       profile={profile}
+      userEmail={userEmail}
+      onLogout={handleLogout}
       onBrandClick={() => setShowLandingPage(true)}
     >
       {/* Toast Notification HUD */}
@@ -478,6 +567,7 @@ export default function App() {
           programs={programs}
           scholarships={scholarships}
           onSyncCalendar={handleSyncCalendar}
+          onAutoMatchFiles={handleAutoMatchFiles}
         />
       )}
 
@@ -511,6 +601,17 @@ export default function App() {
           onUpload={handleUploadDocument}
           onDelete={handleDeleteDocument}
           onConfirmAutofill={fetchProfile}
+        />
+      )}
+
+      {activeTab === 'visas' && (
+        <VisaTracker
+          profile={profile}
+          documents={documents}
+          applications={applications}
+          userEmail={userEmail}
+          apiFetch={apiFetch}
+          triggerToast={triggerToast}
         />
       )}
 

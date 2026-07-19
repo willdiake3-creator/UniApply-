@@ -17,6 +17,7 @@ interface DashboardProps {
   programs: UniversityProgram[];
   scholarships: Scholarship[];
   onSyncCalendar: (programName: string, universityName: string, deadlineDate: string) => Promise<boolean>;
+  onAutoMatchFiles: () => void;
 }
 
 export default function Dashboard({
@@ -29,7 +30,8 @@ export default function Dashboard({
   onChangeTab,
   programs = [],
   scholarships = [],
-  onSyncCalendar
+  onSyncCalendar,
+  onAutoMatchFiles
 }: DashboardProps) {
   const [selectedLogsApp, setSelectedLogsApp] = useState<ApplicationRecord | null>(null);
   
@@ -304,14 +306,20 @@ export default function Dashboard({
                       </div>
 
                       {/* smart alert feedback */}
-                      <div className="bg-[#0e1726]/85 backdrop-blur-md p-2.5 rounded border border-white/5 flex items-start gap-2 text-[11px] leading-relaxed">
+                      <div className="bg-[#0e1726]/85 backdrop-blur-md p-3 rounded border border-white/5 flex items-start gap-2 text-[11px] leading-relaxed">
                         {missingDocs.length > 0 ? (
-                          <>
-                            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                          <div className="flex flex-col gap-2 w-full">
                             <span className="text-slate-300 font-medium">
                               ⚠️ <strong className="text-amber-300">Action Required:</strong> Missing {missingDocs.join(', ')}. Link files below to enable "One-Apply" automation.
                             </span>
-                          </>
+                            <button
+                              onClick={onAutoMatchFiles}
+                              className="flex items-center gap-1.5 px-3 py-1 text-[10px] font-bold text-blue-400 hover:text-white bg-blue-500/10 hover:bg-blue-600 rounded uppercase tracking-wider transition-all self-start cursor-pointer border border-blue-500/20"
+                            >
+                              <Sparkles className="h-3.5 w-3.5 text-blue-400 animate-pulse" />
+                              Auto-Match Vault Files
+                            </button>
+                          </div>
                         ) : app.status === 'Draft' ? (
                           <>
                             <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -439,12 +447,22 @@ export default function Dashboard({
             <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400 font-sans">
               Centralized Application Dashboard
             </h2>
-            <button 
-              onClick={onRefreshApplications}
-              className="text-[10px] font-bold uppercase tracking-wider text-blue-400 hover:text-blue-300 bg-transparent border-0 cursor-pointer font-sans"
-            >
-              Refresh Table
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={onAutoMatchFiles}
+                className="flex items-center gap-1 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer border border-indigo-500/20 shadow-md shadow-indigo-600/15"
+                title="Automatically match verified files from Document Vault to your drafts"
+              >
+                <Sparkles className="h-3 w-3 text-indigo-200 animate-pulse" />
+                Auto-Match Files
+              </button>
+              <button 
+                onClick={onRefreshApplications}
+                className="text-[10px] font-bold uppercase tracking-wider text-blue-400 hover:text-blue-300 bg-transparent border-0 cursor-pointer font-sans"
+              >
+                Refresh Table
+              </button>
+            </div>
           </div>
 
           {applications.length === 0 ? (
@@ -496,9 +514,18 @@ export default function Dashboard({
                               {docsCount} / {required.length} Matched
                             </span>
                             {missing.length > 0 && (
-                              <p className="text-[9px] text-red-400 font-bold uppercase tracking-tight">
-                                Missing: {missing.join(', ')}
-                              </p>
+                              <div className="space-y-0.5">
+                                <p className="text-[9px] text-red-400 font-bold uppercase tracking-tight">
+                                  Missing: {missing.join(', ')}
+                                </p>
+                                <button
+                                  onClick={onAutoMatchFiles}
+                                  className="flex items-center gap-0.5 text-[9px] text-blue-400 hover:text-blue-300 font-bold uppercase tracking-wide bg-transparent border-0 p-0 cursor-pointer"
+                                  title="Scan vault and auto-match files"
+                                >
+                                  <Sparkles className="h-2.5 w-2.5 animate-pulse text-blue-400" /> Auto-Match
+                                </button>
+                              </div>
                             )}
                           </div>
                         </td>

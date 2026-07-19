@@ -1178,7 +1178,7 @@ export const SCHOLARSHIPS: Scholarship[] = [
     country: 'United Kingdom'
   },
   {
-    id: 'fr-eiffel',
+    id: 'fr-eiffel-ex',
     name: 'Eiffel Excellence Scholarship Program',
     awardType: 'Stipend',
     awardAmount: 18000,
@@ -1192,7 +1192,7 @@ export const SCHOLARSHIPS: Scholarship[] = [
     country: 'France'
   },
   {
-    id: 'de-daad',
+    id: 'de-daad-study',
     name: 'DAAD Scholarships (Germany Study & Research)',
     awardType: 'Stipend',
     awardAmount: 12000,
@@ -1220,7 +1220,7 @@ export const SCHOLARSHIPS: Scholarship[] = [
     country: 'United Kingdom'
   },
   {
-    id: 'se-si',
+    id: 'se-si-prof',
     name: 'Swedish Institute Scholarships for Global Professionals',
     awardType: 'Full Ride',
     awardAmount: 380000,

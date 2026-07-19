@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   GraduationCap, Mail, Bell, Check, AlertCircle, Sparkles, 
-  LayoutDashboard, Search, FileText, Settings, ChevronDown, Award, User 
+  LayoutDashboard, Search, FileText, Settings, ChevronDown, Award, User, Compass, X, Trash2
 } from 'lucide-react';
 import { AppNotification, StudentProfile } from '../types';
 
@@ -16,6 +16,8 @@ interface NavbarProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   profile: StudentProfile;
+  userEmail: string | null;
+  onLogout: () => void;
   children: React.ReactNode;
   onBrandClick?: () => void;
 }
@@ -31,13 +33,17 @@ export default function Navbar({
   onMarkRead,
   onMarkAllRead,
   profile,
+  userEmail,
+  onLogout,
   children,
   onBrandClick
 }: NavbarProps) {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  const initials = `${profile.firstName?.[0] || 'F'}${profile.lastName?.[0] || 'S'}`.toUpperCase();
+  const initials = profile.firstName || profile.lastName 
+    ? `${profile.firstName?.[0] || ''}${profile.lastName?.[0] || ''}`.toUpperCase()
+    : (userEmail?.[0] || 'S').toUpperCase();
 
   return (
     <div className="flex h-screen w-screen bg-[#070A13] overflow-hidden font-sans text-slate-100 relative">
@@ -50,12 +56,14 @@ export default function Navbar({
       </div>
 
       {/* 1. Sidebar Panel (Left) - hidden on mobile, flexing on md and above */}
-      <aside className="w-64 glass-sidebar border-r border-white/5 flex flex-col shrink-0 md:flex hidden z-10">
+      <aside id="sidebar-aside" className="w-64 glass-sidebar border-r border-white/5 flex flex-col shrink-0 md:flex hidden z-10">
         {/* Brand Block */}
         <div 
+          id="sidebar-brand-block"
           onClick={onBrandClick}
-          className="p-6 mb-8 cursor-pointer group hover:bg-white/5 transition-colors"
+          className="p-6 mb-8 cursor-pointer group hover:bg-white/5 transition-colors animate-fade-in"
           title="Return to Landing Page"
+          style={{ height: "73px", width: "250.333px" }}
         >
           <div className="flex items-center gap-3 text-white font-bold text-xl tracking-tight">
             <div className="w-8.5 h-8.5 bg-blue-600 rounded-lg flex items-center justify-center text-white shadow-lg shadow-blue-500/25 group-hover:scale-105 transition-transform shrink-0">
@@ -69,12 +77,17 @@ export default function Navbar({
         </div>
 
         {/* Sidebar Nav */}
-        <nav className="flex-1 px-4 space-y-1">
+        <nav 
+          id="sidebar-nav" 
+          className="flex-1 px-4 space-y-1"
+          style={{ height: "339.323px", width: "248.33299999999997px" }}
+        >
           {[
             { id: 'dashboard', label: 'Dashboard Overview', icon: LayoutDashboard },
             { id: 'programs', label: 'Explore Programs', icon: Search },
             { id: 'scholarships', label: 'Scholarships Finder', icon: Award },
             { id: 'documents', label: 'Document Vault', icon: FileText },
+            { id: 'visas', label: 'Visa Tracker', icon: Compass },
             { id: 'profile', label: 'Student Profile', icon: User },
             { id: 'settings', label: 'Gmail & AI Settings', icon: Settings }
           ].map(tab => {
@@ -102,20 +115,28 @@ export default function Navbar({
         </nav>
 
         {/* Profile Card at Sidebar Bottom */}
-        <div className="p-4 border-t border-white/5 bg-slate-950/40">
+        <div className="p-4 border-t border-white/5 bg-slate-950/40 space-y-2">
           <div className="flex items-center gap-3 p-3 rounded-lg bg-white/5 border border-white/5">
             <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white uppercase tracking-wider shrink-0">
               {initials}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs text-white font-semibold truncate">
-                {profile.firstName || profile.lastName ? `${profile.firstName} ${profile.lastName}`.trim() : 'Julian Schmidt'}
+                {profile.firstName || profile.lastName 
+                  ? `${profile.firstName} ${profile.lastName}`.trim() 
+                  : (userEmail || 'Guest Student')}
               </p>
               <p className="text-[9px] text-slate-400 uppercase tracking-widest font-mono mt-0.5 truncate">
                 Student ID: {profile.gpa ? (profile.gpa * 2200).toFixed(0) : '8821'}
               </p>
             </div>
           </div>
+          <button
+            onClick={onLogout}
+            className="w-full text-center py-1.5 bg-white/5 hover:bg-red-500/10 text-slate-400 hover:text-red-400 border border-white/5 rounded text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            Sign Out / Switch
+          </button>
         </div>
       </aside>
 
@@ -177,69 +198,21 @@ export default function Navbar({
               </button>
             )}
 
-            {/* Notification Bell Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setShowNotifDropdown(!showNotifDropdown)}
-                className="relative p-2 text-slate-300 hover:text-white hover:bg-white/5 rounded border border-white/10 transition-colors cursor-pointer"
-              >
-                <Bell className="h-4.5 w-4.5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 flex h-2 w-2 items-center justify-center rounded-full bg-blue-500 ring-1 ring-slate-900">
-                  </span>
-                )}
-              </button>
-
-              {showNotifDropdown && (
-                <div className="absolute right-0 mt-2 w-80 rounded border border-white/10 bg-slate-900 p-2 shadow-2xl z-50">
-                  <div className="flex items-center justify-between border-b border-white/5 px-3 py-2">
-                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Notifications</span>
-                    {unreadCount > 0 && (
-                      <button
-                        onClick={() => {
-                          onMarkAllRead();
-                          setShowNotifDropdown(false);
-                        }}
-                        className="text-[10px] font-bold text-blue-400 hover:underline uppercase tracking-wider"
-                      >
-                        Clear All
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-64 overflow-y-auto mt-1 space-y-1">
-                    {notifications.length === 0 ? (
-                      <div className="py-8 text-center text-xs text-slate-500">No active notifications.</div>
-                    ) : (
-                      notifications.map(n => (
-                        <div
-                          key={n.id}
-                          onClick={() => onMarkRead(n.id)}
-                          className={`p-2 rounded text-left text-xs transition-colors cursor-pointer ${
-                            n.isRead ? 'bg-transparent hover:bg-white/5' : 'bg-white/5 hover:bg-white/10 border-l-2 border-blue-500'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2">
-                            <div className="mt-0.5 shrink-0">
-                              {n.type === 'success' && <Check className="h-3 w-3 text-emerald-400" />}
-                              {n.type === 'warning' && <AlertCircle className="h-3 w-3 text-amber-400" />}
-                              {n.type === 'error' && <AlertCircle className="h-3 w-3 text-red-400" />}
-                              {n.type === 'info' && <AlertCircle className="h-3 w-3 text-blue-400" />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-bold text-slate-100 leading-tight">{n.title}</p>
-                              <p className="text-slate-400 text-[10px] mt-0.5 leading-normal">{n.message}</p>
-                              <span className="text-[9px] text-slate-500 mt-1 block">
-                                {new Date(n.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+             {/* Notification Bell Trigger */}
+             <div className="relative z-30">
+               <button
+                 onClick={() => setShowNotifDropdown(true)}
+                 className="relative p-2.5 text-slate-300 hover:text-white hover:bg-blue-600/10 rounded-xl border border-white/15 hover:border-blue-500/30 transition-all duration-200 cursor-pointer shadow-sm active:scale-95"
+                 title="Open Notification Center"
+               >
+                 <Bell className="h-5 w-5" />
+                 {unreadCount > 0 && (
+                   <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white ring-2 ring-slate-950 animate-bounce z-10">
+                     {unreadCount}
+                   </span>
+                 )}
+               </button>
+             </div>
           </div>
         </header>
 
@@ -256,6 +229,7 @@ export default function Navbar({
           { id: 'programs', label: 'Explore', icon: Search },
           { id: 'scholarships', label: 'Scholarships', icon: Award },
           { id: 'documents', label: 'Vault', icon: FileText },
+          { id: 'visas', label: 'Visas', icon: Compass },
           { id: 'profile', label: 'Profile', icon: User },
           { id: 'settings', label: 'Settings', icon: Settings }
         ].map(tab => {
@@ -275,6 +249,131 @@ export default function Navbar({
           );
         })}
       </div>
+
+      {/* Backdrop Dim Overlay (Guaranteed on top of everything) */}
+      {showNotifDropdown && (
+        <div 
+          className="fixed inset-0 bg-[#030712]/90 backdrop-blur-md z-[99999] transition-all duration-300 animate-fade-in"
+          onClick={() => setShowNotifDropdown(false)}
+        />
+      )}
+
+      {/* Sliding Drawer Panel (Guaranteed on top of everything) */}
+      {showNotifDropdown && (
+        <div className="fixed top-0 right-0 h-full w-full sm:w-112 bg-[#090d1a] border-l border-white/10 z-[100000] shadow-[0_0_80px_rgba(59,130,246,0.25)] flex flex-col p-0 transition-transform duration-300 ease-out animate-slide-in">
+          
+          {/* Drawer Header */}
+          <div className="p-6 border-b border-white/10 bg-slate-950/50 flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-500/15 rounded-lg border border-blue-500/30">
+                  <Bell className="h-5 w-5 text-blue-400" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-white tracking-tight">Notification Center</h2>
+                  <p className="text-[10px] text-blue-400 uppercase font-mono tracking-widest font-bold">UniApply Live Updates</p>
+                </div>
+              </div>
+              
+              <button
+                onClick={() => setShowNotifDropdown(false)}
+                className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-xl border border-transparent hover:border-white/10 transition-all cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/5">
+              <span className="text-xs font-semibold text-slate-300">
+                {unreadCount} pending {unreadCount === 1 ? 'notification' : 'notifications'}
+              </span>
+              {unreadCount > 0 && (
+                <button
+                  onClick={() => {
+                    onMarkAllRead();
+                    setShowNotifDropdown(false);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-blue-400 hover:text-white bg-blue-500/10 hover:bg-blue-600 rounded uppercase tracking-wider transition-all"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Mark All Read
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Drawer Notifications List */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
+            {notifications.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-24 text-center px-6">
+                <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center text-slate-600 mb-4 border border-white/5">
+                  <Bell className="h-6 w-6" />
+                </div>
+                <h3 className="text-sm font-semibold text-slate-300">All caught up!</h3>
+                <p className="text-xs text-slate-500 mt-1 max-w-xs">You have no new alerts. Uploaded documents or automated submission steps will trigger live alerts here.</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {/* Unread Section Banner */}
+                {notifications.some(n => !n.isRead) && (
+                  <div className="px-2 py-1 text-[10px] font-bold text-blue-400 uppercase tracking-wider font-mono">
+                    New Updates
+                  </div>
+                )}
+
+                {notifications.map(n => (
+                  <div
+                    key={n.id}
+                    onClick={() => onMarkRead(n.id)}
+                    className={`p-4 rounded-xl text-left transition-all duration-200 cursor-pointer border relative overflow-hidden ${
+                      n.isRead 
+                        ? 'bg-slate-950/20 border-white/5 text-slate-300 hover:bg-slate-950/40 hover:border-white/10' 
+                        : 'bg-gradient-to-r from-slate-950 to-[#0e1428] border-blue-500/30 text-white shadow-lg shadow-blue-500/5 hover:border-blue-500/50'
+                    }`}
+                  >
+                    {/* Subtle Indicator Glow Line */}
+                    <div className={`absolute top-0 left-0 bottom-0 w-1 ${
+                      n.type === 'success' ? 'bg-emerald-500' :
+                      n.type === 'warning' ? 'bg-amber-500' :
+                      n.type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+                    }`} />
+
+                    <div className="flex items-start gap-3 pl-1">
+                      <div className="mt-1 shrink-0 p-1.5 rounded-lg bg-slate-900 border border-white/5">
+                        {n.type === 'success' && <Check className="h-4 w-4 text-emerald-400" />}
+                        {n.type === 'warning' && <AlertCircle className="h-4 w-4 text-amber-400" />}
+                        {n.type === 'error' && <AlertCircle className="h-4 w-4 text-red-400" />}
+                        {n.type === 'info' && <AlertCircle className="h-4 w-4 text-blue-400" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`font-bold leading-tight ${n.isRead ? 'text-slate-200' : 'text-white'}`}>
+                            {n.title}
+                          </p>
+                          {!n.isRead && (
+                            <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0 shadow-lg shadow-blue-500/50 animate-pulse" />
+                          )}
+                        </div>
+                        <p className="text-slate-400 text-xs mt-1.5 leading-relaxed">{n.message}</p>
+                        
+                        <div className="mt-3 flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                          <span>{new Date(n.date).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
+                          <span>{new Date(n.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          
+          {/* Drawer Footer */}
+          <div className="p-4 border-t border-white/10 bg-slate-950/80 text-center">
+            <p className="text-[10px] text-slate-500 font-mono">Secure End-to-End Extraction & Document Processing</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

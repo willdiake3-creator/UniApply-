@@ -112,3 +112,29 @@ export interface AppNotification {
   date: string;
   isRead: boolean;
 }
+
+export type VisaStatus = 'Not Started' | 'Preparing Documents' | 'Appointment Scheduled' | 'Submitted' | 'Approved' | 'Rejected';
+
+export interface VisaStep {
+  id: string;
+  label: string;
+  description: string;
+  status: 'pending' | 'completed';
+  completedAt?: string;
+}
+
+export interface VisaApplicationRecord {
+  id: string;
+  country: string;
+  visaType: string; // e.g. "Schengen Visa Type D (Study)"
+  status: VisaStatus;
+  appointmentDate?: string;
+  appointmentLocation?: string;
+  trackingNumber?: string;
+  blockedAccountStatus: 'Not Required' | 'Required - Pending' | 'Blocked Account Funded';
+  healthInsuranceStatus: 'Pending' | 'Secured';
+  steps: VisaStep[];
+  logs: string[];
+  updatedAt: string;
+}
+
