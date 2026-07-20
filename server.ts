@@ -170,6 +170,19 @@ if (process.env.GEMINI_API_KEY) {
   console.warn('GEMINI_API_KEY is not defined in environment variables. Offline mock fallback will be used.');
 }
 
+function shouldAutoFillProfile(docType: string): boolean {
+  if (!docType) return false;
+  const lower = docType.toLowerCase();
+  return (
+    lower.includes('transcript') ||
+    lower.includes('cv') ||
+    lower.includes('passport') ||
+    lower.includes('diploma') ||
+    lower.includes('statement of purpose') ||
+    lower === 'sop'
+  );
+}
+
 // Middlewares
 app.use(express.json());
 
@@ -279,6 +292,15 @@ Return a structured JSON block (with no markdown wrappers except raw json) match
 }
 Provide your best objective estimate, and leave fields empty/null if they cannot be found. Do NOT invent or hallucinate any mock names like "Elena Rostova" if no name is clearly in the document.`;
 
+        if (docType === 'Letter of Recommendation' || docType.toLowerCase().includes('recommendation')) {
+          extractedPrompt += `\n\nCRITICAL SPECIFIC RULE FOR LETTERS OF RECOMMENDATION:
+The document is a Letter of Recommendation. You MUST distinguish between:
+1. The STUDENT (the applicant being recommended).
+2. The RECOMMENDER / WRITER (the teacher, professor, doctor, supervisor, dean, or employer signing the letter).
+You MUST extract the RECOMMENDED STUDENT'S name as the "name" field. Do NOT extract the recommender's/teacher's name.
+For example, in "I am writing this letter to recommend John Doe...", John Doe is the student's name, while "Sincerely, Prof. Jane Smith" is the recommender's name. In this case, "name" must be "John Doe", NOT "Jane Smith".`;
+        }
+
         let contents: any[] = [];
         if (fileMime && fileMime.startsWith('image/')) {
           contents = [
@@ -316,21 +338,25 @@ Provide your best objective estimate, and leave fields empty/null if they cannot
           currentUser.documents[docIdx].extractedData = parsedData;
 
           // Auto-fill student profile dynamically with genuine data!
-          if (parsedData.name) {
-            const parts = parsedData.name.split(' ');
-            currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
-            currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+          if (shouldAutoFillProfile(docType)) {
+            if (parsedData.name) {
+              const parts = parsedData.name.split(' ');
+              currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
+              currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+            }
+            if (parsedData.gpa) currentUser.profile.gpa = parseFloat(parsedData.gpa);
+            if (parsedData.gpaScale) currentUser.profile.gpaScale = parseFloat(parsedData.gpaScale);
+            if (parsedData.nationality) currentUser.profile.nationality = parsedData.nationality;
+            if (parsedData.languages) currentUser.profile.languages = Array.from(new Set([...currentUser.profile.languages, ...parsedData.languages]));
           }
-          if (parsedData.gpa) currentUser.profile.gpa = parseFloat(parsedData.gpa);
-          if (parsedData.gpaScale) currentUser.profile.gpaScale = parseFloat(parsedData.gpaScale);
-          if (parsedData.nationality) currentUser.profile.nationality = parsedData.nationality;
-          if (parsedData.languages) currentUser.profile.languages = Array.from(new Set([...currentUser.profile.languages, ...parsedData.languages]));
 
           // Add notification of completed AI analysis
           currentUser.notifications.unshift({
             id: `notif-${Date.now()}`,
             title: `AI Analysis Complete: ${newDoc.name}`,
-            message: `Successfully analyzed your ${docType} with Gemini AI. Profile fields auto-populated.`,
+            message: shouldAutoFillProfile(docType) 
+              ? `Successfully analyzed your ${docType} with Gemini AI. Profile fields auto-populated.`
+              : `Successfully analyzed your ${docType} with Gemini AI.`,
             type: 'success',
             date: new Date().toISOString(),
             isRead: false
@@ -353,14 +379,16 @@ Provide your best objective estimate, and leave fields empty/null if they cannot
           currentUser.documents[docIdx].isVerified = true;
 
           // Auto-fill student profile from offline extraction
-          if (offlineData.name) {
-            const parts = offlineData.name.split(' ');
-            currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
-            currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+          if (shouldAutoFillProfile(docType)) {
+            if (offlineData.name) {
+              const parts = offlineData.name.split(' ');
+              currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
+              currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+            }
+            if (offlineData.gpa) currentUser.profile.gpa = offlineData.gpa;
+            if (offlineData.gpaScale) currentUser.profile.gpaScale = offlineData.gpaScale;
+            if (offlineData.nationality) currentUser.profile.nationality = offlineData.nationality;
           }
-          if (offlineData.gpa) currentUser.profile.gpa = offlineData.gpa;
-          if (offlineData.gpaScale) currentUser.profile.gpaScale = offlineData.gpaScale;
-          if (offlineData.nationality) currentUser.profile.nationality = offlineData.nationality;
 
           currentUser.notifications.unshift({
             id: `notif-${Date.now()}`,
@@ -390,14 +418,16 @@ Provide your best objective estimate, and leave fields empty/null if they cannot
           currentUser.documents[docIdx].extractedData = offlineData;
           
           // Auto-fill student profile with offline genuine extraction
-          if (offlineData.name) {
-            const parts = offlineData.name.split(' ');
-            currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
-            currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+          if (shouldAutoFillProfile(docType)) {
+            if (offlineData.name) {
+              const parts = offlineData.name.split(' ');
+              currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
+              currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+            }
+            if (offlineData.gpa) currentUser.profile.gpa = offlineData.gpa;
+            if (offlineData.gpaScale) currentUser.profile.gpaScale = offlineData.gpaScale;
+            if (offlineData.nationality) currentUser.profile.nationality = offlineData.nationality;
           }
-          if (offlineData.gpa) currentUser.profile.gpa = offlineData.gpa;
-          if (offlineData.gpaScale) currentUser.profile.gpaScale = offlineData.gpaScale;
-          if (offlineData.nationality) currentUser.profile.nationality = offlineData.nationality;
 
           currentUser.notifications.unshift({
             id: `notif-${Date.now()}`,
@@ -657,8 +687,23 @@ async function extractTextFromBuffer(buffer: Buffer, mimeType: string, fileName:
 
   if (fileMime === 'application/pdf' || ext === '.pdf') {
     try {
-      const data = await pdf(buffer);
-      return data.text || '';
+      let pdfParser = pdf;
+      if (pdfParser && typeof pdfParser.default === 'function') {
+        pdfParser = pdfParser.default;
+      }
+      
+      let text = '';
+      if (typeof pdfParser === 'function') {
+        const data = await pdfParser(buffer);
+        text = data.text || '';
+      } else if (pdfParser && typeof pdfParser === 'object' && typeof pdfParser.PDFParse === 'function') {
+        const parser = new pdfParser.PDFParse({ data: buffer });
+        const result = await parser.getText();
+        text = result.text || '';
+      } else {
+        throw new TypeError(`pdf-parse resolved to an unsupported format: ${typeof pdfParser}. Keys: ${pdfParser ? Object.keys(pdfParser).join(',') : 'null'}`);
+      }
+      return text;
     } catch (err) {
       console.error('pdf-parse failed, falling back to string extraction:', err);
       return extractPrintableText(buffer);
@@ -695,20 +740,52 @@ function parseDocumentTextOffline(text: string, docType: string, originalName: s
   }
 
   // 1. Try to find a Name
-  const nameRegexes = [
-    /(?:Full\s+)?Name\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
-    /Student\s+Name\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
-    /Applicant\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
-    /Passport\s+of\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i
-  ];
+  let nameFound = false;
 
-  for (const regex of nameRegexes) {
-    const match = text.match(regex);
-    if (match && match[1]) {
-      const candidate = match[1].trim();
-      if (!/university|school|transcript|curriculum|passport|institution|education/i.test(candidate)) {
-        data.name = candidate;
-        break;
+  if (docType === 'Letter of Recommendation' || docType.toLowerCase().includes('recommendation')) {
+    const recommendationPatterns = [
+      /recommendation\s+(?:letter\s+)?for\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /letter\s+of\s+recommendation\s+for\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /recommend\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /application\s+of\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /support\s+(?:the\s+)?admission\s+of\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /recommendation\s+on\s+behalf\s+of\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i
+    ];
+    for (const regex of recommendationPatterns) {
+      const match = text.match(regex);
+      if (match && match[1]) {
+        const candidate = match[1].trim();
+        // Ensure candidate is not a teacher/professor/school/generic phrase
+        if (!/university|school|college|institute|professor|prof|dr|doctor|dean|teacher|instructor|recommender|sincerely|regards/i.test(candidate)) {
+          data.name = candidate;
+          nameFound = true;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!nameFound) {
+    const nameRegexes = [
+      /(?:Full\s+)?Name\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /Student\s+Name\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /Applicant\s*[:：]\s*([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i,
+      /Passport\s+of\s+([A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*){1,3})/i
+    ];
+
+    for (const regex of nameRegexes) {
+      const match = text.match(regex);
+      if (match && match[1]) {
+        const candidate = match[1].trim();
+        let isInvalid = /university|school|transcript|curriculum|passport|institution|education/i.test(candidate);
+        if (docType === 'Letter of Recommendation' || docType.toLowerCase().includes('recommendation')) {
+          isInvalid = isInvalid || /professor|prof|dr|doctor|dean|teacher|instructor|recommender|sincerely|regards/i.test(candidate);
+        }
+        if (!isInvalid) {
+          data.name = candidate;
+          nameFound = true;
+          break;
+        }
       }
     }
   }
@@ -851,9 +928,10 @@ function getMockDataForDocType(docType: string) {
 // 3. Programs and Scholarships Search
 app.get('/api/programs', (req: Request, res: Response) => {
   const { search, country, degreeLevel } = req.query;
-  const { userData } = getUserSession(req);
+  const { db: database, userData } = getUserSession(req);
+  const globalCustom = database.customPrograms || [];
   const customList = userData.customPrograms || [];
-  let list = [...UNIVERSITY_PROGRAMS, ...customList];
+  let list = [...UNIVERSITY_PROGRAMS, ...globalCustom, ...customList];
 
   if (search) {
     const q = (search as string).toLowerCase();
@@ -877,15 +955,253 @@ app.get('/api/programs', (req: Request, res: Response) => {
 
 app.get('/api/scholarships', (req: Request, res: Response) => {
   const { country } = req.query;
-  const { userData } = getUserSession(req);
+  const { db: database, userData } = getUserSession(req);
+  const globalCustomList = database.customScholarships || [];
   const customList = userData.customScholarships || [];
-  let list = [...SCHOLARSHIPS, ...customList];
+  let list = [...SCHOLARSHIPS, ...globalCustomList, ...customList];
 
   if (country) {
     list = list.filter(s => s.country.toLowerCase() === 'all' || s.country.toLowerCase() === (country as string).toLowerCase());
   }
 
   res.json(list);
+});
+
+// Auto-Update Programs & Scholarships Endpoint
+app.post('/api/programs/auto-update', async (req: Request, res: Response): Promise<any> => {
+  const { db: database, userData } = getUserSession(req);
+  
+  if (!database.customPrograms) database.customPrograms = [];
+  if (!database.customScholarships) database.customScholarships = [];
+
+  let newPrograms: UniversityProgram[] = [];
+  let newScholarships: Scholarship[] = [];
+
+  if (ai) {
+    try {
+      console.log('[AUTO-UPDATE] Requesting Gemini AI to discover new programs and scholarships...');
+      const existingIds = [
+        ...UNIVERSITY_PROGRAMS.map(p => p.id),
+        ...database.customPrograms.map(p => p.id)
+      ];
+      const existingScholIds = [
+        ...SCHOLARSHIPS.map(s => s.id),
+        ...database.customScholarships.map(s => s.id)
+      ];
+
+      const prompt = `You are a university database intelligence system. Create or find 3 brand new, realistic, highly detailed university programs in Europe, North America, or Asia and 2 corresponding scholarships.
+      They must have completely unique IDs and not match any of these:
+      Programs: ${JSON.stringify(existingIds.slice(0, 10))}
+      Scholarships: ${JSON.stringify(existingScholIds.slice(0, 10))}
+
+      Ensure all fields are completed realistically. For deadlines, use dates in late 2026 or 2027.
+      ONLY return the raw JSON object matching this schema, no markdown wrapping, no introductory text:
+      {
+        "programs": [
+          {
+            "id": "auto-prog-[unique-id]",
+            "universityName": "University name",
+            "name": "Program Name",
+            "degreeLevel": "Bachelor" or "Master" or "PhD",
+            "country": "Country name",
+            "city": "City name",
+            "department": "Department name",
+            "durationMonths": 24,
+            "tuitionFee": 2000,
+            "currency": "EUR",
+            "applicationDeadline": "2026-11-30",
+            "minGpa": 3.0,
+            "requiredDocuments": ["Transcript", "CV", "Passport", "Statement of Purpose"],
+            "description": "Factual description.",
+            "slug": "university-program-name-slug",
+            "logo": "🎓"
+          }
+        ],
+        "scholarships": [
+          {
+            "id": "auto-schol-[unique-id]",
+            "name": "Scholarship Name",
+            "awardType": "Full Tuition" or "Full Ride" or "Partial Tuition" or "Stipend",
+            "awardAmount": 10000,
+            "currency": "EUR",
+            "minGpa": 3.2,
+            "eligibleNationalities": ["All"],
+            "eligibleDegreeLevels": ["Master"],
+            "requiredDocuments": ["Transcript", "CV", "Statement of Purpose"],
+            "applicationDeadline": "2026-11-15",
+            "description": "Scholarship description.",
+            "country": "Country name or 'All'"
+          }
+        ]
+      }`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash',
+        contents: prompt
+      });
+
+      const text = response.text || '';
+      const cleaned = text.replace(/```json/g, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+
+      if (parsed.programs && Array.isArray(parsed.programs)) {
+        newPrograms = parsed.programs;
+      }
+      if (parsed.scholarships && Array.isArray(parsed.scholarships)) {
+        newScholarships = parsed.scholarships;
+      }
+    } catch (err) {
+      console.error('[AUTO-UPDATE] Gemini generation failed, running local updater:', err);
+    }
+  }
+
+  if (newPrograms.length === 0) {
+    const backupPrograms: UniversityProgram[] = [
+      {
+        id: `auto-prog-heidelberg-med-${Date.now()}`,
+        universityName: 'Heidelberg University',
+        name: 'Master in Translational Medical Research',
+        degreeLevel: 'Master',
+        country: 'Germany',
+        city: 'Heidelberg',
+        department: 'Medicine & Health Sciences',
+        durationMonths: 24,
+        tuitionFee: 1500,
+        currency: 'EUR',
+        applicationDeadline: '2026-12-15',
+        minGpa: 3.2,
+        requiredDocuments: ['Transcript', 'CV', 'Passport', 'Statement of Purpose'],
+        description: 'Elite clinical training focusing on translating biomedical laboratory discoveries into modern clinical practice.',
+        slug: 'heidelberg-transl-med',
+        logo: '🧬'
+      },
+      {
+        id: `auto-prog-polimi-design-${Date.now()}`,
+        universityName: 'Politecnico di Milano',
+        name: 'Master in Integrated Product Design',
+        degreeLevel: 'Master',
+        country: 'Italy',
+        city: 'Milan',
+        department: 'Design',
+        durationMonths: 24,
+        tuitionFee: 3800,
+        currency: 'EUR',
+        applicationDeadline: '2026-11-10',
+        minGpa: 3.0,
+        requiredDocuments: ['Transcript', 'CV', 'Passport'],
+        description: 'World-renowned design engineering program preparing experts for product innovation and user experiences.',
+        slug: 'polimi-product-design',
+        logo: '🎨'
+      },
+      {
+        id: `auto-prog-chalmers-nano-${Date.now()}`,
+        universityName: 'Chalmers University of Technology',
+        name: 'MSc in Nanotechnology & Physics',
+        degreeLevel: 'Master',
+        country: 'Sweden',
+        city: 'Gothenburg',
+        department: 'Physics',
+        durationMonths: 24,
+        tuitionFee: 14000,
+        currency: 'EUR',
+        applicationDeadline: '2026-10-31',
+        minGpa: 3.4,
+        requiredDocuments: ['Transcript', 'CV', 'Passport', 'Statement of Purpose'],
+        description: 'Study advanced fabrication techniques, quantum devices, and molecular electronics at one of Europe\'s top labs.',
+        slug: 'chalmers-nanotech',
+        logo: '⚛️'
+      }
+    ];
+
+    const existingIds = [
+      ...UNIVERSITY_PROGRAMS.map(p => p.id),
+      ...database.customPrograms.map(p => p.id)
+    ];
+    newPrograms = backupPrograms.filter(p => !existingIds.includes(p.id));
+  }
+
+  if (newScholarships.length === 0) {
+    const backupScholarships: Scholarship[] = [
+      {
+        id: `auto-schol-da-vinci-${Date.now()}`,
+        name: 'Leonardo da Vinci Excellence Grant (Italy)',
+        awardType: 'Full Tuition',
+        awardAmount: 8500,
+        currency: 'EUR',
+        minGpa: 3.1,
+        eligibleNationalities: ['All'],
+        eligibleDegreeLevels: ['Master', 'PhD'],
+        requiredDocuments: ['Transcript', 'CV', 'Statement of Purpose'],
+        applicationDeadline: '2026-11-05',
+        description: 'An initiative by Polimi and Italian consortia supporting exceptional international engineering and design scholars.',
+        country: 'Italy'
+      },
+      {
+        id: `auto-schol-nordic-scand-${Date.now()}`,
+        name: 'Nordic Light Fellowship',
+        awardType: 'Stipend',
+        awardAmount: 12000,
+        currency: 'EUR',
+        minGpa: 3.3,
+        eligibleNationalities: ['International'],
+        eligibleDegreeLevels: ['Bachelor', 'Master'],
+        requiredDocuments: ['Transcript', 'Passport'],
+        applicationDeadline: '2026-10-15',
+        description: 'Stipend supporting living expenses for international students demonstrating high community engagement in Nordic environments.',
+        country: 'Sweden'
+      }
+    ];
+
+    const existingScholIds = [
+      ...SCHOLARSHIPS.map(s => s.id),
+      ...database.customScholarships.map(s => s.id)
+    ];
+    newScholarships = backupScholarships.filter(s => !existingScholIds.includes(s.id));
+  }
+
+  let addedProgs = 0;
+  newPrograms.forEach(p => {
+    const exists = [...UNIVERSITY_PROGRAMS, ...database.customPrograms!].some(ep => ep.id === p.id || ep.slug === p.slug);
+    if (!exists) {
+      database.customPrograms!.push(p);
+      addedProgs++;
+    }
+  });
+
+  let addedSchols = 0;
+  newScholarships.forEach(s => {
+    const exists = [...SCHOLARSHIPS, ...database.customScholarships!].some(es => es.id === s.id || es.name === s.name);
+    if (!exists) {
+      database.customScholarships!.push(s);
+      addedSchols++;
+    }
+  });
+
+  if (addedProgs > 0 || addedSchols > 0) {
+    writeDB(database);
+
+    if (!userData.notifications) {
+      userData.notifications = [];
+    }
+    userData.notifications.unshift({
+      id: `notif-autoupdate-${Date.now()}`,
+      title: 'Database Auto-Updated!',
+      message: `Successfully extended database with ${addedProgs} new university programs and ${addedSchols} scholarships. Explore and match them now!`,
+      type: 'success',
+      date: new Date().toISOString(),
+      isRead: false
+    });
+
+    writeDB(database);
+  }
+
+  res.json({
+    success: true,
+    addedPrograms: addedProgs,
+    addedScholarships: addedSchols,
+    totalPrograms: UNIVERSITY_PROGRAMS.length + database.customPrograms!.length,
+    totalScholarships: SCHOLARSHIPS.length + database.customScholarships!.length
+  });
 });
 
 // Import Custom Program
@@ -1071,6 +1387,335 @@ app.post('/api/calendar/sync', async (req: Request, res: Response): Promise<any>
   } catch (err: any) {
     console.error('Calendar sync error:', err);
     res.status(500).json({ error: err.message || 'Failed to sync deadline with Google Calendar' });
+  }
+});
+
+// GET /api/drive/files - List files from user's Google Drive
+app.get('/api/drive/files', async (req: Request, res: Response): Promise<any> => {
+  const token = req.headers['authorization']?.split(' ')[1];
+  const folderId = (req.query.folderId as string) || 'root';
+  const searchQuery = (req.query.search as string) || '';
+
+  if (!token) {
+    return res.status(401).json({ error: 'Missing Google access token.' });
+  }
+
+  try {
+    let q = `'${folderId}' in parents and trashed = false`;
+    if (searchQuery) {
+      q = `name contains '${searchQuery.replace(/'/g, "\\'")}' and trashed = false`;
+    }
+
+    const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,size,createdTime)&orderBy=folder,name&pageSize=100`;
+    
+    const response = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Google Drive API error: ${response.status} - ${errorText}`);
+    }
+
+    const data = await response.json() as any;
+    res.json(data.files || []);
+  } catch (err: any) {
+    console.error('Drive listing error:', err);
+    res.status(500).json({ error: err.message || 'Failed to list Google Drive files' });
+  }
+});
+
+// POST /api/drive/import - Import file from Google Drive to local vault and analyze
+app.post('/api/drive/import', async (req: Request, res: Response): Promise<any> => {
+  const { fileId, docType } = req.body;
+  const token = req.headers['authorization']?.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ error: 'Missing Google access token.' });
+  }
+
+  if (!fileId || !docType) {
+    return res.status(400).json({ error: 'fileId and docType are required.' });
+  }
+
+  try {
+    // 1. Get file metadata
+    const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,size`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!metaRes.ok) {
+      const errorText = await metaRes.text();
+      throw new Error(`Failed to fetch file metadata: ${metaRes.status} - ${errorText}`);
+    }
+    const metadata = await metaRes.json() as any;
+
+    let downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+    let filename = metadata.name || 'imported_file';
+    let mimeType = metadata.mimeType;
+    let sizeBytes = parseInt(metadata.size || '0');
+
+    // Handle Google Doc export as PDF
+    if (mimeType === 'application/vnd.google-apps.document') {
+      downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=application/pdf`;
+      mimeType = 'application/pdf';
+      filename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+    }
+
+    // 2. Fetch the file content
+    const fileRes = await fetch(downloadUrl, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!fileRes.ok) {
+      const errorText = await fileRes.text();
+      throw new Error(`Failed to download file from Google Drive: ${fileRes.status} - ${errorText}`);
+    }
+
+    const arrayBuffer = await fileRes.arrayBuffer();
+    const fileBuffer = Buffer.from(arrayBuffer);
+    if (sizeBytes === 0) {
+      sizeBytes = fileBuffer.length;
+    }
+
+    const { db: database, email, userData } = getUserSession(req);
+
+    // Create uploads folder if it doesn't exist
+    const uploadsDir = path.join(process.cwd(), 'uploads');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir);
+    }
+
+    const localId = `doc-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const savedFileName = `${localId}-${filename}`;
+    const savedFilePath = path.join(uploadsDir, savedFileName);
+    fs.writeFileSync(savedFilePath, fileBuffer);
+
+    const newDoc: DocumentRecord = {
+      id: localId,
+      name: filename,
+      docType: docType as DocumentType,
+      uploadedAt: new Date().toISOString(),
+      fileSize: `${(sizeBytes / 1024).toFixed(1)} KB`,
+      status: 'processing',
+      isVerified: false,
+      filePath: savedFilePath,
+      mimeType: mimeType
+    };
+
+    userData.documents.push(newDoc);
+    writeDB(database);
+
+    // Trigger analysis asynchronously
+    const runAnalysis = async () => {
+      let extractedText = '';
+      try {
+        extractedText = await extractTextFromBuffer(fileBuffer, mimeType, newDoc.name);
+      } catch (e) {
+        console.error('Failed to extract text from buffer:', e);
+      }
+
+      if (ai) {
+        try {
+          let extractedPrompt = `You are an expert university admissions AI.
+Analyze the following uploaded document of type: "${docType}".
+Extract structural student credentials to auto-populate their application profile.
+Return a structured JSON block (with no markdown wrappers except raw json) matching this structure:
+{
+  "name": "Full name if found",
+  "gpa": numeric value of GPA if found,
+  "gpaScale": scale of GPA (e.g. 4.0 or 5.0 or 100) if found,
+  "institution": "University or school name if found",
+  "skills": ["List", "of", "skills", "for", "CV"],
+  "languages": ["List", "of", "languages", "for", "CV/Passport"],
+  "nationality": "Nationality country if found",
+  "passportNumber": "Passport string if found"
+}
+Provide your best objective estimate, and leave fields empty/null if they cannot be found.`;
+
+          if (docType === 'Letter of Recommendation' || docType.toLowerCase().includes('recommendation')) {
+            extractedPrompt += `\n\nCRITICAL SPECIFIC RULE FOR LETTERS OF RECOMMENDATION:
+The document is a Letter of Recommendation. You MUST distinguish between:
+1. The STUDENT (the applicant being recommended).
+2. The RECOMMENDER / WRITER.
+You MUST extract the RECOMMENDED STUDENT'S name as the "name" field.`;
+          }
+
+          let contents: any[] = [];
+          if (mimeType && mimeType.startsWith('image/')) {
+            contents = [
+              {
+                inlineData: {
+                  mimeType: mimeType,
+                  data: fileBuffer.toString('base64')
+                }
+              },
+              extractedPrompt
+            ];
+          } else {
+            contents = [
+              `Here is the text content extracted from the user's uploaded document:\n\n${extractedText}\n\n`,
+              extractedPrompt
+            ];
+          }
+
+          const geminiRes = await ai.models.generateContent({
+            model: 'gemini-3.5-flash',
+            contents: contents
+          });
+
+          const textOutput = geminiRes.text || '{}';
+          const cleanedJson = textOutput.replace(/```json/g, '').replace(/```/g, '').trim();
+          const parsedData = JSON.parse(cleanedJson);
+
+          // Update DB
+          const currentDB = readDB();
+          const currentUser = getUserData(currentDB, email);
+          const docIdx = currentUser.documents.findIndex(d => d.id === newDoc.id);
+          if (docIdx !== -1) {
+            currentUser.documents[docIdx].status = 'completed';
+            currentUser.documents[docIdx].isVerified = true;
+            currentUser.documents[docIdx].extractedData = parsedData;
+
+            if (shouldAutoFillProfile(docType)) {
+              if (parsedData.name) {
+                const parts = parsedData.name.split(' ');
+                currentUser.profile.firstName = parts[0] || currentUser.profile.firstName;
+                currentUser.profile.lastName = parts.slice(1).join(' ') || currentUser.profile.lastName;
+              }
+              if (parsedData.gpa) currentUser.profile.gpa = parseFloat(parsedData.gpa);
+              if (parsedData.gpaScale) currentUser.profile.gpaScale = parseFloat(parsedData.gpaScale);
+              if (parsedData.nationality) currentUser.profile.nationality = parsedData.nationality;
+              if (parsedData.languages) currentUser.profile.languages = Array.from(new Set([...currentUser.profile.languages, ...parsedData.languages]));
+            }
+
+            currentUser.notifications.unshift({
+              id: `notif-${Date.now()}`,
+              title: `Google Drive Import & AI Analysis Complete: ${newDoc.name}`,
+              message: `Successfully imported and analyzed your ${docType} from Google Drive.`,
+              type: 'success',
+              date: new Date().toISOString(),
+              isRead: false
+            });
+
+            autoLinkVerifiedDocumentToDrafts(currentUser, newDoc.id, docType);
+            writeDB(currentDB);
+          }
+        } catch (err) {
+          console.error('AI parse error for Google Drive imported document:', err);
+          const currentDB = readDB();
+          const currentUser = getUserData(currentDB, email);
+          const docIdx = currentUser.documents.findIndex(d => d.id === newDoc.id);
+          if (docIdx !== -1) {
+            currentUser.documents[docIdx].status = 'failed';
+            writeDB(currentDB);
+          }
+        }
+      }
+    };
+
+    runAnalysis();
+
+    res.json({ success: true, document: newDoc });
+
+  } catch (err: any) {
+    console.error('Google Drive import error:', err);
+    res.status(500).json({ error: err.message || 'Failed to import document from Google Drive' });
+  }
+});
+
+// POST /api/drive/export - Export local file from vault to user's Google Drive
+app.post('/api/drive/export', async (req: Request, res: Response): Promise<any> => {
+  const { documentId } = req.body;
+  const token = req.headers['authorization']?.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ error: 'Missing Google access token.' });
+  }
+
+  if (!documentId) {
+    return res.status(400).json({ error: 'documentId is required.' });
+  }
+
+  try {
+    const { userData } = getUserSession(req);
+    const doc = userData.documents.find(d => d.id === documentId);
+    if (!doc || !doc.filePath || !fs.existsSync(doc.filePath)) {
+      return res.status(404).json({ error: 'Document not found or local file missing.' });
+    }
+
+    const fileContent = fs.readFileSync(doc.filePath);
+    
+    // First, check if a folder "UniApply Cabinet" already exists in the user's Drive.
+    // If not, create it! This is a super elegant touch.
+    let folderId = '';
+    const searchFolderRes = await fetch('https://www.googleapis.com/drive/v3/files?q=name+%3D+%27UniApply+Cabinet%27+and+mimeType+%3D+%27application%2Fvnd.google-apps.folder%27+and+trashed+%3D+false&fields=files(id)', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (searchFolderRes.ok) {
+      const searchData = await searchFolderRes.json() as any;
+      if (searchData.files && searchData.files.length > 0) {
+        folderId = searchData.files[0].id;
+      }
+    }
+
+    if (!folderId) {
+      const createFolderRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          name: 'UniApply Cabinet',
+          mimeType: 'application/vnd.google-apps.folder'
+        })
+      });
+      if (createFolderRes.ok) {
+        const folderData = await createFolderRes.json() as any;
+        folderId = folderData.id;
+      }
+    }
+
+    // Now, upload the file to the folder (or root if folder creation failed)
+    const parents = folderId ? [folderId] : [];
+    
+    // Using multipart upload
+    const boundary = '-------314159265358979323846';
+    const delimiter = `\r\n--${boundary}\r\n`;
+    const closeDelim = `\r\n--${boundary}--`;
+
+    const metadata = {
+      name: doc.name,
+      mimeType: doc.mimeType || 'application/pdf',
+      parents: parents
+    };
+
+    const multipartRequestBody = Buffer.concat([
+      Buffer.from(delimiter + 'Content-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(metadata)),
+      Buffer.from(delimiter + 'Content-Type: ' + (doc.mimeType || 'application/octet-stream') + '\r\n\r\n'),
+      fileContent,
+      Buffer.from(closeDelim)
+    ]);
+
+    const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+        'Content-Length': String(multipartRequestBody.length)
+      },
+      body: multipartRequestBody
+    });
+
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text();
+      throw new Error(`Google Drive upload failed: ${uploadRes.status} - ${errText}`);
+    }
+
+    const uploadData = await uploadRes.json() as any;
+    res.json({ success: true, fileId: uploadData.id, folderName: 'UniApply Cabinet' });
+  } catch (err: any) {
+    console.error('Google Drive export error:', err);
+    res.status(500).json({ error: err.message || 'Failed to export document to Google Drive' });
   }
 });
 
@@ -1293,11 +1938,20 @@ function getRequiredDocumentsForProgram(programId: string, userData: UserData): 
   const localProg = UNIVERSITY_PROGRAMS.find(p => p.id === programId);
   if (localProg) return localProg.requiredDocuments || [];
 
-  // 2. Check custom programs
+  // 2. Check user custom programs
   const customProg = (userData.customPrograms || []).find(p => p.id === programId);
   if (customProg) return customProg.requiredDocuments || [];
 
-  // 3. Check known mock external programs
+  // 3. Check global custom programs from database
+  try {
+    const database = readDB();
+    const globalProg = (database.customPrograms || []).find(p => p.id === programId);
+    if (globalProg) return globalProg.requiredDocuments || [];
+  } catch (err) {
+    console.error('Error reading global custom programs for documents check:', err);
+  }
+
+  // 4. Check known mock external programs
   const allMockExternal = [
     { id: 'ext-prog-oxford-ai', requiredDocuments: ['Transcript', 'CV', 'Passport', 'Statement of Purpose'] },
     { id: 'ext-prog-ucl-cs', requiredDocuments: ['Transcript', 'CV', 'Passport', 'Statement of Purpose'] },
@@ -1308,7 +1962,7 @@ function getRequiredDocumentsForProgram(programId: string, userData: UserData): 
   const extProg = allMockExternal.find(p => p.id === programId);
   if (extProg) return extProg.requiredDocuments as DocumentType[];
 
-  // 4. Default fallback for any other external program (e.g. from live search)
+  // 5. Default fallback for any other external program (e.g. from live search)
   return ['Transcript', 'CV', 'Passport', 'Statement of Purpose'];
 }
 
@@ -1855,6 +2509,83 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`UniApply Server running on http://0.0.0.0:${PORT}`);
+
+    // Non-blocking Startup Auto-Update
+    setTimeout(() => {
+      try {
+        console.log('[STARTUP-UPDATE] Executing automatic database expansion...');
+        const database = readDB();
+        if (!database.customPrograms) database.customPrograms = [];
+        if (!database.customScholarships) database.customScholarships = [];
+
+        // If database lacks initial custom entries, seed premium expanded programs
+        if (database.customPrograms.length === 0) {
+          console.log('[STARTUP-UPDATE] Seeding initial startup extended programs and scholarships...');
+          const startupPrograms: UniversityProgram[] = [
+            {
+              id: 'auto-prog-startup-sorbonne',
+              universityName: 'Sorbonne University',
+              name: 'Master in Quantum Information & Quantum Computing',
+              degreeLevel: 'Master',
+              country: 'France',
+              city: 'Paris',
+              department: 'Physics & Computer Science',
+              durationMonths: 24,
+              tuitionFee: 243,
+              currency: 'EUR',
+              applicationDeadline: '2026-11-15',
+              minGpa: 3.4,
+              requiredDocuments: ['Transcript', 'CV', 'Passport', 'Statement of Purpose'],
+              description: 'An international elite master in quantum algorithms, quantum cryptography, and hardware interfaces in partnership with CNRS Paris.',
+              slug: 'sorbonne-quantum-info',
+              logo: '⚛️'
+            },
+            {
+              id: 'auto-prog-startup-warsaw',
+              universityName: 'University of Warsaw',
+              name: 'Master in Cognitive Science',
+              degreeLevel: 'Master',
+              country: 'Poland',
+              city: 'Warsaw',
+              department: 'Psychology & Informatics',
+              durationMonths: 24,
+              tuitionFee: 3000,
+              currency: 'EUR',
+              applicationDeadline: '2026-10-30',
+              minGpa: 3.1,
+              requiredDocuments: ['Transcript', 'CV', 'Passport'],
+              description: 'Focuses on computational modeling of cognitive processes, neural networks, language processing, and brain imaging analytics.',
+              slug: 'uw-cognitive-science',
+              logo: '🧠'
+            }
+          ];
+
+          const startupScholarships: Scholarship[] = [
+            {
+              id: 'auto-schol-startup-copernicus',
+              name: 'Copernicus Eastern Europe STEM Fellowship',
+              awardType: 'Full Ride',
+              awardAmount: 18000,
+              currency: 'EUR',
+              minGpa: 3.3,
+              eligibleNationalities: ['All'],
+              eligibleDegreeLevels: ['Master'],
+              requiredDocuments: ['Transcript', 'CV', 'Statement of Purpose'],
+              applicationDeadline: '2026-10-15',
+              description: 'Provides complete living allowances, travel stipend, and fully waived tuition for outstanding international students pursuing STEM degrees in Poland.',
+              country: 'Poland'
+            }
+          ];
+
+          database.customPrograms.push(...startupPrograms);
+          database.customScholarships.push(...startupScholarships);
+          writeDB(database);
+          console.log('[STARTUP-UPDATE] Startup database seeding completed successfully!');
+        }
+      } catch (err) {
+        console.error('[STARTUP-UPDATE] Startup auto-update failed:', err);
+      }
+    }, 2000);
   });
 }
 

@@ -51,6 +51,7 @@ export default function App() {
   const [gmailAddress, setGmailAddress] = useState('');
   const [gmailSentCount, setGmailSentCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [isAutoUpdating, setIsAutoUpdating] = useState(false);
 
   // apiFetch automatically handles the x-user-email header injection
   const apiFetch = async (url: string, options: RequestInit = {}) => {
@@ -251,6 +252,33 @@ export default function App() {
     }
   };
 
+  const handleAutoUpdate = async () => {
+    setIsAutoUpdating(true);
+    try {
+      const res = await apiFetch('/api/programs/auto-update', {
+        method: 'POST'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        await fetchPrograms();
+        await fetchScholarships();
+        await fetchNotifications();
+        if (data.addedPrograms > 0 || data.addedScholarships > 0) {
+          triggerToast(`Database extended! Added ${data.addedPrograms} new programs and ${data.addedScholarships} new scholarships.`, 'success');
+        } else {
+          triggerToast('Database already fully extended with current automatic updates!', 'info');
+        }
+      } else {
+        triggerToast('Failed to auto-update database.', 'error');
+      }
+    } catch (err) {
+      console.error('Auto-update error:', err);
+      triggerToast('Network error while running database auto-update.', 'error');
+    } finally {
+      setIsAutoUpdating(false);
+    }
+  };
+
   const handleSyncCalendar = async (programName: string, universityName: string, deadlineDate: string) => {
     try {
       const token = cachedAccessToken || localStorage.getItem('google_access_token');
@@ -370,6 +398,76 @@ export default function App() {
     }
   };
 
+  // Import from Google Drive
+  const handleImportFromDrive = async (fileId: string, docType: DocumentType) => {
+    try {
+      const token = cachedAccessToken || localStorage.getItem('google_access_token');
+      if (!token) {
+        triggerToast('Please connect your Google Account in Settings to import from Google Drive.', 'error');
+        return false;
+      }
+
+      const res = await apiFetch('/api/drive/import', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ fileId, docType })
+      });
+
+      if (res.ok) {
+        await fetchDocuments();
+        await fetchProfile();
+        await fetchNotifications();
+        triggerToast(`Successfully imported & queued ${docType} from Google Drive for AI analysis!`, 'success');
+        return true;
+      } else {
+        const errData = await res.json();
+        triggerToast(errData.error || 'Failed to import from Google Drive.', 'error');
+        return false;
+      }
+    } catch (err) {
+      console.error('Drive import failed:', err);
+      triggerToast('Network error while importing from Google Drive.', 'error');
+      return false;
+    }
+  };
+
+  // Export to Google Drive
+  const handleExportToDrive = async (documentId: string) => {
+    try {
+      const token = cachedAccessToken || localStorage.getItem('google_access_token');
+      if (!token) {
+        triggerToast('Please connect your Google Account in Settings to export to Google Drive.', 'error');
+        return false;
+      }
+
+      const res = await apiFetch('/api/drive/export', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ documentId })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        triggerToast(`Document exported successfully to Google Drive folder "${data.folderName}"!`, 'success');
+        return true;
+      } else {
+        const errData = await res.json();
+        triggerToast(errData.error || 'Failed to export to Google Drive.', 'error');
+        return false;
+      }
+    } catch (err) {
+      console.error('Drive export failed:', err);
+      triggerToast('Network error while exporting to Google Drive.', 'error');
+      return false;
+    }
+  };
+
   // Draft Application
   const handleDraftApplication = async (programId: string, scholarshipId?: string) => {
     try {
@@ -447,7 +545,9 @@ export default function App() {
     try {
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/gmail.send');
+      provider.addScope('https://www.googleapis.com/auth/calendar');
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
+      provider.addScope('https://www.googleapis.com/auth/drive');
       provider.addScope('https://www.googleapis.com/auth/userinfo.email');
       provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
 
@@ -464,10 +564,14 @@ export default function App() {
 
       setGmailConnected(true);
       setGmailAddress(result.user.email || '');
-      triggerToast('Google Gmail workspace linked successfully!', 'success');
+      triggerToast('Google Account & Workspace services linked successfully!', 'success');
     } catch (err: any) {
       console.error('Gmail connect error:', err);
-      triggerToast('Failed to connect Google Gmail.', 'error');
+      if (err?.code === 'auth/popup-closed-by-user') {
+        triggerToast('Connection cancelled: Sign-in window was closed.', 'info');
+      } else {
+        triggerToast('Failed to connect Google Account.', 'error');
+      }
     }
   };
 
@@ -580,6 +684,8 @@ export default function App() {
           programs={programs}
           onSearchExternal={handleSearchExternal}
           onImportProgram={handleImportProgram}
+          onAutoUpdate={handleAutoUpdate}
+          isAutoUpdating={isAutoUpdating}
         />
       )}
 
@@ -592,6 +698,8 @@ export default function App() {
           scholarships={scholarships}
           onSearchExternal={handleSearchExternal}
           onImportScholarship={handleImportScholarship}
+          onAutoUpdate={handleAutoUpdate}
+          isAutoUpdating={isAutoUpdating}
         />
       )}
 
@@ -601,6 +709,10 @@ export default function App() {
           onUpload={handleUploadDocument}
           onDelete={handleDeleteDocument}
           onConfirmAutofill={fetchProfile}
+          onImportFromDrive={handleImportFromDrive}
+          onExportToDrive={handleExportToDrive}
+          googleConnected={gmailConnected}
+          onConnectGoogle={handleConnectGmail}
         />
       )}
 

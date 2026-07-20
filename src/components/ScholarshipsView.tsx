@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Award, Search, Filter, Globe, BookOpen, Clock, Check, X, 
-  Sparkles, AlertTriangle, GraduationCap, DollarSign, ArrowRight, Loader2, Import
+  Sparkles, AlertTriangle, GraduationCap, DollarSign, ArrowRight, Loader2, Import, RefreshCw
 } from 'lucide-react';
 import { Scholarship, StudentProfile, DocumentRecord, UniversityProgram } from '../types';
 
@@ -13,6 +13,8 @@ interface ScholarshipsViewProps {
   scholarships: Scholarship[];
   onSearchExternal: (query: string) => Promise<{ programs: UniversityProgram[]; scholarships: Scholarship[] }>;
   onImportScholarship: (scholarship: Scholarship) => Promise<void>;
+  onAutoUpdate?: () => Promise<void>;
+  isAutoUpdating?: boolean;
 }
 
 export default function ScholarshipsView({
@@ -22,7 +24,9 @@ export default function ScholarshipsView({
   onChangeTab,
   scholarships,
   onSearchExternal,
-  onImportScholarship
+  onImportScholarship,
+  onAutoUpdate,
+  isAutoUpdating = false
 }: ScholarshipsViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedAwardType, setSelectedAwardType] = useState<string>('');
@@ -97,7 +101,7 @@ export default function ScholarshipsView({
     <div className="space-y-6 animate-fade-in relative z-10 text-slate-200">
       
       {/* Header Banner */}
-      <div className="glass-card-dark rounded-xl border border-white/10 p-6 text-white relative overflow-hidden shadow-xl">
+      <div className="glass-card-dark rounded-xl border border-white/10 p-6 text-white relative overflow-hidden shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
         <div className="relative z-10 max-w-2xl space-y-2">
           <span className="inline-flex items-center gap-1.5 rounded-sm bg-indigo-500/25 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-indigo-300 border border-indigo-500/20">
             <Award className="h-3.5 w-3.5 text-indigo-400" />
@@ -110,6 +114,37 @@ export default function ScholarshipsView({
             Find and link fully funded scholarships across Europe, North America, and Asia. View dynamic eligibility statuses matched in real-time with your academic records or find external grants on the web.
           </p>
         </div>
+
+        {/* Auto-Update Trigger Button */}
+        {onAutoUpdate && (
+          <div className="relative z-10 shrink-0">
+            <button
+              disabled={isAutoUpdating}
+              onClick={onAutoUpdate}
+              className={`flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider text-white border transition-all duration-200 shadow-lg cursor-pointer ${
+                isAutoUpdating
+                  ? 'bg-indigo-600/25 border-indigo-500/30 text-indigo-300'
+                  : 'bg-indigo-600 hover:bg-indigo-500 border-indigo-500 hover:scale-102 active:scale-98'
+              }`}
+            >
+              {isAutoUpdating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                  Updating...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  Auto-Update Database
+                </>
+              )}
+            </button>
+            <p className="text-[10px] text-slate-400 font-mono mt-1.5 text-center">
+              Extends Catalog with Gemini AI
+            </p>
+          </div>
+        )}
+
         <div className="absolute right-0 top-0 -mr-16 -mt-16 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl" />
       </div>
 

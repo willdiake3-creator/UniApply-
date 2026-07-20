@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Search, MapPin, Award, BookOpen, Clock, Coins, Check, X, Sparkles, 
   ChevronDown, HelpCircle, GraduationCap, AlertCircle, BookmarkPlus,
-  Scale, ArrowRight, Loader2, Import
+  Scale, ArrowRight, Loader2, Import, RefreshCw
 } from 'lucide-react';
 import { UniversityProgram, Scholarship, StudentProfile, DocumentRecord } from '../types';
 import { EU_COUNTRIES } from '../data/eu_data';
@@ -15,6 +15,8 @@ interface ProgramsProps {
   programs: UniversityProgram[];
   onSearchExternal: (query: string) => Promise<{ programs: UniversityProgram[]; scholarships: Scholarship[] }>;
   onImportProgram: (program: UniversityProgram) => Promise<void>;
+  onAutoUpdate?: () => Promise<void>;
+  isAutoUpdating?: boolean;
 }
 
 export default function Programs({
@@ -24,7 +26,9 @@ export default function Programs({
   draftedProgramIds,
   programs,
   onSearchExternal,
-  onImportProgram
+  onImportProgram,
+  onAutoUpdate,
+  isAutoUpdating = false
 }: ProgramsProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCountry, setSelectedCountry] = useState('');
@@ -92,8 +96,8 @@ export default function Programs({
     <div className="space-y-6 animate-fade-in relative z-10 text-slate-200">
       
       {/* 1. Header Banner & Dynamic Tool Toggle */}
-      <div className="glass-card-dark rounded-xl p-6 text-white relative overflow-hidden shadow-xl border border-white/10">
-        <div className="relative z-10 max-w-3xl space-y-2">
+      <div className="glass-card-dark rounded-xl p-6 text-white relative overflow-hidden shadow-xl border border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <div className="relative z-10 max-w-2xl space-y-2">
           <span className="inline-flex items-center gap-1.5 rounded-sm bg-indigo-500/25 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-indigo-300 border border-indigo-500/20">
             <Sparkles className="h-3.5 w-3.5" />
             Next-Gen Admissions Engine
@@ -101,10 +105,41 @@ export default function Programs({
           <h1 className="text-2xl font-light tracking-tight">
             Explore and Search Any University Program
           </h1>
-          <p className="text-slate-200 text-xs md:text-sm leading-relaxed max-w-2xl">
+          <p className="text-slate-200 text-xs md:text-sm leading-relaxed">
             Select standard catalog listings below, compare key metrics side-by-side, or use the <strong>AI-Powered Web Finder</strong> to search the global web and import real-time programs directly into your application portal!
           </p>
         </div>
+
+        {/* Auto-Update Trigger Button */}
+        {onAutoUpdate && (
+          <div className="relative z-10 shrink-0">
+            <button
+              disabled={isAutoUpdating}
+              onClick={onAutoUpdate}
+              className={`flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider text-white border transition-all duration-200 shadow-lg cursor-pointer ${
+                isAutoUpdating
+                  ? 'bg-indigo-600/25 border-indigo-500/30 text-indigo-300'
+                  : 'bg-indigo-600 hover:bg-indigo-500 border-indigo-500 hover:scale-102 active:scale-98'
+              }`}
+            >
+              {isAutoUpdating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                  Updating...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  Auto-Update Database
+                </>
+              )}
+            </button>
+            <p className="text-[10px] text-slate-400 font-mono mt-1.5 text-center">
+              Extends Catalog with Gemini AI
+            </p>
+          </div>
+        )}
+
         <div className="absolute right-0 top-0 -mr-16 -mt-16 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl" />
       </div>
 

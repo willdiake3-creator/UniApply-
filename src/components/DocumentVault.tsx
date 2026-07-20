@@ -1,7 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Upload, FileText, Trash2, CheckCircle2, Loader2, Sparkles, AlertCircle, 
-  Calendar, HardDrive, Check, Info
+  Calendar, HardDrive, Check, Info, Folder, Search, ArrowLeft, Cloud, CloudUpload
 } from 'lucide-react';
 import { DocumentRecord, DocumentType } from '../types';
 
@@ -10,13 +10,21 @@ interface DocumentVaultProps {
   onUpload: (file: File, docType: DocumentType) => Promise<void>;
   onDelete: (id: string) => void;
   onConfirmAutofill: () => void;
+  onImportFromDrive: (fileId: string, docType: DocumentType) => Promise<boolean>;
+  onExportToDrive: (documentId: string) => Promise<boolean>;
+  googleConnected: boolean;
+  onConnectGoogle: () => void;
 }
 
 export default function DocumentVault({
   documents,
   onUpload,
   onDelete,
-  onConfirmAutofill
+  onConfirmAutofill,
+  onImportFromDrive,
+  onExportToDrive,
+  googleConnected,
+  onConnectGoogle
 }: DocumentVaultProps) {
   const [docType, setDocType] = useState<DocumentType>('Transcript');
   const [isDragging, setIsDragging] = useState(false);
@@ -31,6 +39,73 @@ export default function DocumentVault({
   const [tailoring, setTailoring] = useState(false);
   const [tailoringError, setTailoringError] = useState('');
   const [activePaneTab, setActivePaneTab] = useState<'extract' | 'tailor'>('extract');
+
+  // Google Drive states
+  const [showDriveModal, setShowDriveModal] = useState(false);
+  const [driveFiles, setDriveFiles] = useState<any[]>([]);
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [currentFolderId, setCurrentFolderId] = useState('root');
+  const [folderHistory, setFolderHistory] = useState<string[]>(['root']);
+  const [driveSearch, setDriveSearch] = useState('');
+  const [importingFileId, setImportingFileId] = useState<string | null>(null);
+  const [exportingDocId, setExportingDocId] = useState<string | null>(null);
+
+  const fetchDriveFiles = async (folderId = 'root', search = '') => {
+    setDriveLoading(true);
+    try {
+      const token = localStorage.getItem('google_access_token');
+      const res = await fetch(`/api/drive/files?folderId=${folderId}&search=${encodeURIComponent(search)}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setDriveFiles(data);
+      } else {
+        console.error('Failed to fetch Drive files');
+      }
+    } catch (err) {
+      console.error('Error fetching Drive files:', err);
+    } finally {
+      setDriveLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showDriveModal && googleConnected) {
+      fetchDriveFiles(currentFolderId, driveSearch);
+    }
+  }, [showDriveModal, currentFolderId, driveSearch, googleConnected]);
+
+  const handleFileClick = async (file: any) => {
+    if (file.mimeType === 'application/vnd.google-apps.folder') {
+      const newHistory = [...folderHistory, file.id];
+      setFolderHistory(newHistory);
+      setCurrentFolderId(file.id);
+    } else {
+      setImportingFileId(file.id);
+      const success = await onImportFromDrive(file.id, docType);
+      setImportingFileId(null);
+      if (success) {
+        setShowDriveModal(false);
+      }
+    }
+  };
+
+  const handleBackFolder = () => {
+    if (folderHistory.length > 1) {
+      const newHistory = folderHistory.slice(0, -1);
+      setFolderHistory(newHistory);
+      setCurrentFolderId(newHistory[newHistory.length - 1]);
+    }
+  };
+
+  const handleExport = async (docId: string) => {
+    setExportingDocId(docId);
+    await onExportToDrive(docId);
+    setExportingDocId(null);
+  };
 
   const handleTailorDocument = async () => {
     if (!selectedDocForDetails) return;
@@ -153,19 +228,35 @@ export default function DocumentVault({
         
         {/* Document Uploader Card */}
         <div className="glass-card-dark rounded-xl border border-white/5 p-6 shadow-xl space-y-4">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400 font-sans">
-              Upload New Academic & Travel Credentials
-            </h2>
-            <p className="text-xs text-slate-300 mt-1">
-              Select your document type and drop the file. Gemini AI will automatically parse the file to fill your profile.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400 font-sans">
+                Upload New Academic & Travel Credentials
+              </h2>
+              <p className="text-xs text-slate-300 mt-1">
+                Select your document type and drop the file. Gemini AI will automatically parse the file to fill your profile.
+              </p>
+            </div>
+            
+            <button
+              onClick={() => {
+                if (!googleConnected) {
+                  onConnectGoogle();
+                } else {
+                  setShowDriveModal(true);
+                }
+              }}
+              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center gap-2 shadow-lg shadow-blue-500/10 shrink-0 cursor-pointer"
+            >
+              <Cloud className="h-4 w-4" />
+              Import from Google Drive
+            </button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
             <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Document Type:</span>
             <div className="flex flex-wrap gap-2">
-              {(['Transcript', 'CV', 'Passport', 'Statement of Purpose'] as DocumentType[]).map(type => (
+              {(['Transcript', 'CV', 'Passport', 'Statement of Purpose', 'Diploma', 'Letter of Recommendation', 'Other'] as DocumentType[]).map(type => (
                 <button
                   key={type}
                   onClick={() => setDocType(type)}
@@ -282,6 +373,21 @@ export default function DocumentVault({
                         <AlertCircle className="h-3.5 w-3.5 text-red-400" />
                         Failed
                       </span>
+                    )}
+
+                    {doc.status === 'completed' && (
+                      <button
+                        onClick={() => handleExport(doc.id)}
+                        disabled={exportingDocId === doc.id}
+                        className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/20 border border-transparent rounded transition-colors cursor-pointer disabled:opacity-50"
+                        title="Backup to Google Drive"
+                      >
+                        {exportingDocId === doc.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+                        ) : (
+                          <CloudUpload className="h-4 w-4" />
+                        )}
+                      </button>
                     )}
 
                     <button
@@ -491,6 +597,128 @@ export default function DocumentVault({
           </div>
         )}
       </div>
+
+      {/* Google Drive Picker Modal */}
+      {showDriveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col shadow-2xl animate-scale-up">
+            
+            {/* Modal Header */}
+            <div className="p-5 border-b border-white/5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cloud className="h-5 w-5 text-blue-400" />
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider font-sans">
+                    Import from Google Drive
+                  </h3>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    Importing file as: <span className="text-blue-400 font-bold uppercase">{docType}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowDriveModal(false);
+                  setCurrentFolderId('root');
+                  setFolderHistory(['root']);
+                  setDriveSearch('');
+                }}
+                className="text-slate-400 hover:text-white text-xs uppercase tracking-wider px-2.5 py-1.5 rounded-lg hover:bg-white/5 font-bold cursor-pointer transition-all"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Path Navigation & Search Row */}
+            <div className="p-4 bg-slate-950/40 border-b border-white/5 flex flex-col sm:flex-row gap-3 items-center justify-between">
+              <div className="flex items-center gap-2 self-start">
+                <button
+                  disabled={folderHistory.length <= 1}
+                  onClick={handleBackFolder}
+                  className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400 hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                  title="Go Back"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <span className="text-xs text-slate-400 font-mono font-bold">
+                  {folderHistory.length > 1 ? `Folder: ${folderHistory.length - 1} level(s) deep` : 'Drive: Root /'}
+                </span>
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
+                <input
+                  type="text"
+                  placeholder="Search files..."
+                  value={driveSearch}
+                  onChange={e => setDriveSearch(e.target.value)}
+                  className="w-full pl-9 pr-4 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-all font-mono"
+                />
+              </div>
+            </div>
+
+            {/* File List Content */}
+            <div className="flex-1 overflow-y-auto p-4 min-h-[300px]">
+              {driveLoading ? (
+                <div className="py-24 text-center space-y-3">
+                  <Loader2 className="h-8 w-8 text-blue-400 animate-spin mx-auto" />
+                  <p className="text-xs text-slate-400 uppercase tracking-widest font-bold">Retrieving files from Drive...</p>
+                </div>
+              ) : driveFiles.length === 0 ? (
+                <div className="py-24 text-center text-slate-500 text-xs space-y-2">
+                  <Folder className="h-8 w-8 mx-auto text-slate-600" />
+                  <p>No files or folders found here.</p>
+                  {driveSearch && <p className="text-[10px] text-slate-600 font-mono">Try clearing your search query.</p>}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {driveFiles.map(file => {
+                    const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
+                    const isImporting = importingFileId === file.id;
+                    return (
+                      <div
+                        key={file.id}
+                        onClick={() => !isImporting && handleFileClick(file)}
+                        className={`flex items-center justify-between p-3 rounded-xl border border-white/5 hover:border-white/15 bg-white/5 hover:bg-white/10 cursor-pointer transition-all ${
+                          isImporting ? 'opacity-60 cursor-not-allowed' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 truncate mr-2">
+                          <div className={`p-1.5 rounded shrink-0 ${isFolder ? 'text-amber-400 bg-amber-500/5' : 'text-blue-400 bg-blue-500/5'}`}>
+                            {isFolder ? <Folder className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                          </div>
+                          <span className="text-xs text-slate-200 truncate font-sans" title={file.name}>
+                            {file.name}
+                          </span>
+                        </div>
+
+                        {isImporting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400 shrink-0" />
+                        ) : !isFolder ? (
+                          <span className="text-[9px] font-mono font-bold text-slate-400 hover:text-white uppercase tracking-wider bg-white/5 hover:bg-blue-600 border border-white/5 hover:border-blue-500 rounded px-2 py-0.5 shrink-0 transition-all">
+                            Import
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 bg-slate-950/20 border-t border-white/5 flex justify-between items-center text-[10px] text-slate-500">
+              <span className="flex items-center gap-1">
+                <Info className="h-3.5 w-3.5 text-slate-400" /> Click folders to browse, click file import label to load.
+              </span>
+              <span className="font-mono uppercase tracking-widest font-bold">
+                Google Drive
+              </span>
+            </div>
+
+          </div>
+        </div>
+      )}
     </div>
   );
 }

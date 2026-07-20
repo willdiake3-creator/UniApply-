@@ -19,7 +19,7 @@ export interface StudentProfile {
   emailTemplateBody?: string;
 }
 
-export type DocumentType = 'Transcript' | 'Passport' | 'CV' | 'Statement of Purpose' | 'Other';
+export type DocumentType = 'Transcript' | 'Passport' | 'CV' | 'Statement of Purpose' | 'Diploma' | 'Letter of Recommendation' | 'Other';
 
 export interface ExtractedInfo {
   name?: string;
